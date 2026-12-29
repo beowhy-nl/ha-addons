@@ -1,0 +1,9 @@
+configuration:
+  wachtwoord:
+    name: Host password
+    description: Needed to set up a game. Players join with the QR code and never need it. Required when the game can be reached from the internet.
+  adres:
+    name: Address in the QR code
+    description: Only needed when the QR code shows a wrong address, for example https://music.example.com
+network:
+  3000/tcp: Game port

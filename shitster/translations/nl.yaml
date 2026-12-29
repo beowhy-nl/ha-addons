@@ -1,0 +1,9 @@
+configuration:
+  wachtwoord:
+    name: Spelleiderswachtwoord
+    description: Nodig om een spel klaar te zetten. Meespelen kan altijd met de QR. Verplicht als het spel via internet bereikbaar is.
+  adres:
+    name: Adres in de QR
+    description: Alleen invullen als de QR een verkeerd adres toont, bijvoorbeeld https://muziek.jouwdomein.nl
+network:
+  3000/tcp: Poort van het spel
