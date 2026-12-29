@@ -13,7 +13,7 @@ Staat de app niet in de winkel? Ververs met Ctrl+F5. Helpt dat niet, kijk dan bi
 
 ## Instellingen
 
-- **Spelleiderswachtwoord:** nodig om een spel klaar te zetten. Meespelen gaat zonder wachtwoord. Leeg laten kan als je alleen thuis speelt.
+- **Spelleiderswachtwoord:** nodig om een spel klaar te zetten. Meespelen gaat zonder wachtwoord. Laat je het leeg, dan kan iedereen die het adres kent een spel klaarzetten, ook via internet.
 - **Adres in de QR:** alleen nodig als de QR een verkeerd adres toont.
 - **Poort:** standaard 3080, aan te passen bij Netwerk.
 
@@ -21,7 +21,7 @@ Start de app opnieuw na een wijziging.
 
 ## Ook bij vrienden thuis, via Cloudflare
 
-1. Stel eerst een **spelleiderswachtwoord** in en start Shitster opnieuw. Zonder wachtwoord weigert het spel via internet.
+1. Kies of je een **spelleiderswachtwoord** wilt. Zonder wachtwoord kunnen vrienden ook zelf een spel klaarzetten. Start Shitster opnieuw als je dit wijzigt.
 2. Voeg bij de app **Cloudflared** een adres toe. Gebruik een eigen subdomein:
 
    ```yaml
@@ -38,7 +38,21 @@ Start de app opnieuw na een wijziging.
 
 Heb je bij Cloudflared een `tunnel_token` ingevuld? Dan beheer je de adressen in het Cloudflare-dashboard. Voeg daar bij je tunnel hetzelfde adres en dezelfde service toe.
 
-Het adres is dan voor iedereen op internet te openen. Een spel klaarzetten kan alleen met het wachtwoord, en te veel pogingen worden geblokkeerd. Het geeft geen toegang tot Home Assistant. Houd het bij familie en vrienden: Deezer staat de fragmenten alleen toe voor niet-commercieel gebruik in familiekring.
+Het adres is dan voor iedereen op internet te openen. Het geeft geen toegang tot Home Assistant.
+
+- **Met wachtwoord:** alleen wie het kent, kan een spel klaarzetten. Te veel pogingen worden geblokkeerd.
+- **Zonder wachtwoord:** iedereen met het adres kan een spel klaarzetten (hoogstens 20 per uur per adres) en ziet de eerder gekozen playlists. Playlists uit die lijst halen kan dan alleen in je eigen netwerk.
+
+Houd het bij familie en vrienden: Deezer staat de fragmenten alleen toe voor niet-commercieel gebruik in familiekring.
+
+## Zien wie er speelt
+
+In het tabblad **Logboek** van de app staat wanneer een spel start, met welke spelers en playlist, en wie er wint:
+
+```
+29-12-2026 21:40  Spel ABCD gestart met Jan, Piet, Kees (Hollandse Hits)
+29-12-2026 22:15  Spel ABCD gewonnen door Piet (10 kaarten)
+```
 
 ## Bijwerken
 
