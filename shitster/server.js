@@ -15,9 +15,12 @@ const recent = await new RecentLists(path.join(music.DATA, 'playlists.json')).lo
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const VERSION = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version;
 const MAX_ROOMS = 50;
 const MAX_CLIENTS = 60;
 const IDLE_MS = 6 * 3600e3;
+const BEAT_MS = 5000;
+const POLLER_GONE_MS = 10_000;
 const MIN_READY_EXTRA = 5;
 const LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'; // zonder letters die op cijfers lijken
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -82,6 +85,8 @@ async function createRoom(body, req) {
     listName: list.name,
     members: new Map(), // geheim -> spelernummer
     clients: new Set(),
+    pollers: new Map(), // geheim -> timer, voor telefoons zonder live-verbinding
+    rev: 0,
     deck: [],
     doubts: [],
     progress: { total: list.songs.length, checked: 0, noFragment: 0, done: false },
@@ -132,6 +137,7 @@ async function prepareDeck(room, songs) {
 /** Na elke wijziging: geluid klaarzetten, tijd bewaken en iedereen bijwerken. */
 function sync(room) {
   const { game } = room;
+  room.rev++;
   if (room.progress.done && !room.deck.length) game.exhaust();
   if (game.phase === 'ready' && room.audio?.song !== game.song) loadAudio(room);
 
@@ -170,11 +176,12 @@ async function loadAudio(room) {
 function view(room, secret) {
   const { game } = room;
   const isHost = secret === room.hostSecret;
-  const online = new Set([...room.clients].map((c) => room.members.get(c.secret)));
+  const online = new Set([...[...room.clients].map((c) => c.secret), ...room.pollers.keys()].map((s) => room.members.get(s)));
   const state = game.view();
   state.players = state.players.map((p) => ({ ...p, online: online.has(p.id) }));
   return {
     ...state,
+    rev: room.rev,
     code: room.code,
     joinUrl: `${room.joinBase}/j/${room.code}`,
     listName: room.listName,
@@ -265,9 +272,22 @@ function openStream(room, secret, req, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
   const client = { res, secret };
   room.clients.add(client);
-  const beat = setInterval(() => res.write(':\n\n'), 20_000);
+  const beat = setInterval(() => res.write('event: tik\ndata:\n\n'), BEAT_MS);
   req.on('close', () => { clearInterval(beat); room.clients.delete(client); sync(room); });
   return sync(room);
+}
+
+/** Een telefoon zonder live-verbinding haalt de stand steeds op; zolang dat gebeurt is die speler online. */
+function seePoller(room, secret, req) {
+  if (!room.pollLogged) {
+    room.pollLogged = true;
+    console.log(`Spel ${room.code}: de live-verbinding werkt niet op elke telefoon${isPublic(req) ? ' (via internet)' : ''}, die haalt de stand steeds op.`);
+  }
+  if (!room.members.has(secret)) return;
+  const known = room.pollers.has(secret);
+  clearTimeout(room.pollers.get(secret));
+  room.pollers.set(secret, setTimeout(() => { room.pollers.delete(secret); sync(room); }, POLLER_GONE_MS).unref());
+  if (!known) sync(room);
 }
 
 async function api(req, res, url) {
@@ -284,6 +304,11 @@ async function api(req, res, url) {
   if (action === 'events' && req.method === 'GET') return openStream(room, url.searchParams.get('secret') ?? '', req, res);
   if (req.method !== 'POST') return json(res, 405, { error: 'Niet toegestaan.' });
   const body = await readBody(req);
+  if (action === 'state') {
+    const secret = String(body.secret ?? '');
+    seePoller(room, secret, req);
+    return json(res, 200, view(room, secret));
+  }
   let result;
   if (action === 'join') {
     const secret = body.secret === room.hostSecret ? body.secret : randomBytes(16).toString('hex');
@@ -300,7 +325,9 @@ async function api(req, res, url) {
 async function page(res, pathname) {
   const name = pathname === '/' || /^\/j\/[^/]*$/.test(pathname) ? 'index.html' : path.basename(pathname);
   try {
-    const data = await readFile(path.join(PUBLIC, name));
+    let data = await readFile(path.join(PUBLIC, name));
+    // Een nieuw adres per versie, zodat geen browser of proxy oude bestanden blijft gebruiken.
+    if (name === 'index.html') data = data.toString().replaceAll('{versie}', VERSION);
     res.writeHead(200, {
       'Content-Type': `${TYPES[path.extname(name)] ?? 'application/octet-stream'}; charset=utf-8`,
       'Cache-Control': 'no-cache',

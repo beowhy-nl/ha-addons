@@ -44,7 +44,7 @@ async function post(path, body) {
     res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch { throw new Error('Geen verbinding met het spel.'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? 'Er ging iets mis.');
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `Er ging iets mis (fout ${res.status}).`), { status: res.status });
   return data;
 }
 
@@ -52,35 +52,94 @@ async function act(type, extra = {}) {
   if (busy) return undefined;
   busy = true;
   try {
-    return (await post(`/api/rooms/${code}/action`, { secret, type, ...extra })).result;
+    const { result } = await post(`/api/rooms/${code}/action`, { secret, type, ...extra });
+    if (polling) poll();
+    return result;
   } catch (e) { toast(e.message); return undefined; } finally { busy = false; }
 }
 
 // ---------- verbinding ----------
 
+// De stand komt binnen via een live-verbinding. Sommige netwerken en proxy's houden die tegen;
+// dan haalt de telefoon de stand elke seconde zelf op.
+const FIRST_MS = 3000; // zo snel hoort de eerste stand er te zijn
+const SILENT_MS = 15_000; // de server laat elke 5 seconden iets horen
+const POLL_MS = 1000;
+
 let source;
+let watchdog;
+let pollTimer;
+let polling = false;
+let noStream = false; // de live-verbinding bleek hier niet te werken
+let round = 0; // telt verbindingen, zodat late antwoorden van een oude niet meetellen
+
 function connect() {
-  source?.close();
+  stopConnection();
+  round++;
+  if (state) state.rev = -1; // na meedoen hoort bij hetzelfde nummer een andere stand
+  if (noStream) { startPolling(); return; }
   source = new EventSource(`/api/rooms/${code}/events?secret=${encodeURIComponent(secret)}`);
-  source.onmessage = (e) => {
-    state = JSON.parse(e.data);
-    deadline = state.remaining === null ? null : Date.now() + state.remaining;
-    syncAudio();
-    render();
+  let heard = false;
+  const alive = () => {
+    heard = true;
+    clearTimeout(watchdog);
+    watchdog = setTimeout(startPolling, SILENT_MS);
   };
-  source.onerror = () => {
-    if (source.readyState !== EventSource.CLOSED) return;
-    if (!state) {
-      app.replaceChildren(h('div', { className: 'stack' }, h('h1', {}, 'Dit spel bestaat niet (meer)'),
-        h('button', { className: 'main', onclick: () => { location.href = '/'; } }, 'Nieuw spel')));
-    } else {
-      toast('Verbinding kwijt, ik probeer het opnieuw.');
-      setTimeout(connect, 3000);
-    }
-  };
+  watchdog = setTimeout(() => { noStream = !heard; startPolling(); }, FIRST_MS);
+  source.onmessage = (e) => { alive(); show(JSON.parse(e.data)); };
+  source.addEventListener('tik', alive);
+  source.onerror = () => { if (source?.readyState === EventSource.CLOSED) startPolling(); };
 }
+
+function stopConnection() {
+  source?.close();
+  source = null;
+  polling = false;
+  clearTimeout(watchdog);
+  clearTimeout(pollTimer);
+}
+
+function show(next) {
+  if (state && next.rev <= state.rev) return; // niets nieuws
+  state = next;
+  deadline = state.remaining === null ? null : Date.now() + state.remaining;
+  syncAudio();
+  render();
+}
+
+function startPolling() {
+  stopConnection();
+  polling = true;
+  poll();
+}
+
+let failures = 0;
+async function poll() {
+  clearTimeout(pollTimer);
+  const mine = round;
+  try {
+    const next = await post(`/api/rooms/${code}/state`, { secret });
+    if (mine !== round || !polling) return;
+    failures = 0;
+    show(next);
+  } catch (e) {
+    if (mine !== round || !polling) return;
+    if (e.status === 404) { stopConnection(); gone(); return; }
+    failures++;
+    if (!state) app.replaceChildren(h('div', { className: 'stack' }, h('h1', {}, 'Geen verbinding met het spel'), h('p', { className: 'soft' }, `${e.message} Ik blijf het proberen.`)));
+    else if (failures % 5 === 2) toast('Verbinding kwijt, ik probeer het opnieuw.');
+  }
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, failures ? 3000 : POLL_MS);
+}
+
+function gone() {
+  app.replaceChildren(h('div', { className: 'stack' }, h('h1', {}, 'Dit spel bestaat niet (meer)'),
+    h('button', { className: 'main', onclick: () => { location.href = '/'; } }, 'Nieuw spel')));
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && code && source?.readyState === EventSource.CLOSED) connect();
+  if (document.visibilityState === 'visible' && polling && !noStream) connect();
 });
 
 // ---------- geluid (alleen bij de spelleider) ----------

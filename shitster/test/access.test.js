@@ -60,3 +60,17 @@ test('QR volgt het adres waarop het spel is geopend, ook achter de tunnel', () =
   const state = JSON.parse((await send(`/api/rooms/${room.code}/events?secret=${room.secret}`, 'GET', {})).split('\n')[0].slice(6));
   assert.equal(state.joinUrl, `https://muziek.example.com/j/${room.code}`);
 }));
+
+test('stand ophalen zonder live-verbinding', () => withServer(3174, { HOST_PASSWORD: 'geheim', OPTIONS_FILE: '' }, async (post) => {
+  const room = await post('/api/rooms', { list, password: 'geheim' }, viaTunnel);
+  const url = `/api/rooms/${room.code}`;
+  assert.equal((await post(`${url}/state`, { secret: room.secret }, viaTunnel)).isHost, true);
+  const guest = await post(`${url}/state`, { secret: '' }, viaTunnel);
+  assert.equal(guest.isHost, false);
+  assert.equal(guest.audioUrl, null);
+  const { secret } = (await post(`${url}/join`, { name: 'Oma' }, viaTunnel)).result;
+  const state = await post(`${url}/state`, { secret }, viaTunnel);
+  assert.ok(state.rev > guest.rev);
+  assert.deepEqual(state.players.map((p) => [p.name, p.online]), [['Oma', true]]);
+  assert.equal((await post('/api/rooms/XXXX/state', { secret }, viaTunnel)).status, 404);
+}));
