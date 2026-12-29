@@ -339,7 +339,7 @@ setInterval(() => {
 }, 600e3).unref();
 
 server.listen(PORT, () => {
-  console.log('\nJaarplaat draait.');
+  console.log('\nShitster draait.');
   if (options.homeAssistant) {
     console.log('  Open het spel op http://<adres van Home Assistant>:<poort uit het tabblad Configuratie>');
     if (options.publicUrl) console.log(`  Adres in de QR: ${options.publicUrl}`);

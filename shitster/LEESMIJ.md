@@ -1,4 +1,4 @@
-# Jaarplaat
+# Shitster
 
 Hoor een nummer en leg het op de goede plek in je tijdlijn. Iedereen speelt op de eigen telefoon, zonder kaartjes en zonder app te installeren.
 
@@ -7,7 +7,7 @@ Liever op Home Assistant? Zie [DOCS.md](DOCS.md).
 ## Starten op een computer
 
 1. Installeer eenmalig [Node.js](https://nodejs.org) (versie 20 of nieuwer) op een computer in je wifi.
-2. Download deze repository (op GitHub: **Code > Download ZIP**), pak hem uit, open de map `jaarplaat` en dubbelklik op `start.bat` (Windows). Op een Mac of Linux: `sh start.sh`.
+2. Download deze repository (op GitHub: **Code > Download ZIP**), pak hem uit, open de map `shitster` en dubbelklik op `start.bat` (Windows). Op een Mac of Linux: `sh start.sh`.
 3. Vraagt Windows om toegang voor het netwerk? Kies **Particuliere netwerken** toestaan, anders kunnen telefoons er niet bij.
 4. Open op de telefoon van de spelleider het adres dat in het venster staat, bijvoorbeeld `http://192.168.1.20:3000`.
 
@@ -39,5 +39,5 @@ Die telefoon speelt de muziek af. Koppel hem eventueel aan een speaker. Laat de 
 
 - `npm test` test de spelregels en het inlezen van lijsten.
 - Omgevingsvariabelen: `PORT` (standaard 3000), `PUBLIC_URL` (vast adres in de QR), `HOST_PASSWORD` (spelleiderswachtwoord) en `DATA_DIR` (map voor gevonden jaartallen en eerdere playlists).
-- Docker: `docker build -t jaarplaat . && docker run --init -p 3080:3000 -v jaarplaat:/data -e HOST_PASSWORD=... jaarplaat`
+- Docker: `docker build -t shitster . && docker run --init -p 3080:3000 -v shitster:/data -e HOST_PASSWORD=... shitster`
 - QR-codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT-licentie.

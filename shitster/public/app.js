@@ -5,7 +5,7 @@ const audio = document.getElementById('audio');
 const toastBox = document.getElementById('toast');
 
 let code = (location.pathname.match(/^\/j\/([^/]+)/)?.[1] ?? '').toUpperCase();
-let secret = code ? localStorage.getItem(`jaarplaat:${code}`) ?? '' : '';
+let secret = code ? localStorage.getItem(`shitster:${code}`) ?? '' : '';
 let state = null;
 let deadline = null;
 let shownTimeline = null; // welke speler je bekijkt
@@ -86,7 +86,7 @@ document.addEventListener('visibilitychange', () => {
 // ---------- geluid (alleen bij de spelleider) ----------
 
 if ('mediaSession' in navigator) {
-  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Welk jaar is dit?', artist: 'Jaarplaat' });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Welk jaar is dit?', artist: 'Shitster' });
 }
 
 function syncAudio() {
@@ -122,9 +122,9 @@ async function loadRecent(password, remove) {
   if (needsPassword && !password) return;
   try {
     recent = (await post('/api/recent', { password, remove })).lists;
-    localStorage.setItem('jaarplaat:wachtwoord', password ?? '');
+    localStorage.setItem('shitster:wachtwoord', password ?? '');
   } catch (e) {
-    if (/klopt niet/.test(e.message)) localStorage.removeItem('jaarplaat:wachtwoord');
+    if (/klopt niet/.test(e.message)) localStorage.removeItem('shitster:wachtwoord');
     if (remove) toast(e.message);
   }
 }
@@ -156,7 +156,7 @@ function home() {
   const list = h('textarea', { id: 'list', placeholder: 'https://www.deezer.com/playlist/…\n\nof een lijst:\nDoe Maar - De bom (1982)\nABBA - Dancing Queen (1976)', autocapitalize: 'off', spellcheck: false });
   const target = h('select', {}, [5, 10, 15].map((n) => h('option', { value: n, selected: n === 10 }, `${n} kaarten`)));
   const timer = h('select', {}, [[0, 'Geen timer'], [30, '30 seconden'], [60, '1 minuut'], [90, '1,5 minuut']].map(([v, t]) => h('option', { value: v }, t)));
-  const password = needsPassword ? h('input', { type: 'password', value: localStorage.getItem('jaarplaat:wachtwoord') ?? '', autocomplete: 'current-password' }) : null;
+  const password = needsPassword ? h('input', { type: 'password', value: localStorage.getItem('shitster:wachtwoord') ?? '', autocomplete: 'current-password' }) : null;
   const go = h('button', { className: 'main wide' }, 'Spel klaarzetten');
   const form = h('form', {
     className: 'stack',
@@ -165,8 +165,8 @@ function home() {
       go.disabled = true; go.textContent = 'Playlist inlezen…';
       try {
         const r = await post('/api/rooms', { list: list.value, target: target.value, turnSeconds: timer.value, password: password?.value });
-        if (password) localStorage.setItem('jaarplaat:wachtwoord', password.value);
-        localStorage.setItem(`jaarplaat:${r.code}`, r.secret);
+        if (password) localStorage.setItem('shitster:wachtwoord', password.value);
+        localStorage.setItem(`shitster:${r.code}`, r.secret);
         code = r.code; secret = r.secret;
         history.replaceState(null, '', `/j/${code}`);
         connect();
@@ -181,7 +181,7 @@ function home() {
   go);
   const join = h('input', { placeholder: 'Code', maxLength: 4, autocapitalize: 'characters', autocomplete: 'off', 'aria-label': 'Spelcode' });
   return h('div', { className: 'stack' },
-    h('div', { className: 'tight' }, h('h1', {}, 'Jaarplaat'), h('p', { className: 'soft' }, 'Hoor een nummer en leg het op de goede plek in je tijdlijn.')),
+    h('div', { className: 'tight' }, h('h1', {}, 'Shitster'), h('p', { className: 'soft' }, 'Hoor een nummer en leg het op de goede plek in je tijdlijn.')),
     form,
     h('form', { className: 'panel row', onsubmit: (e) => { e.preventDefault(); if (join.value.trim()) location.href = `/j/${encodeURIComponent(join.value.trim().toUpperCase())}`; } },
       h('div', { className: 'grow' }, join), h('button', {}, 'Meedoen')));
@@ -196,7 +196,7 @@ function joinForm(text) {
       try {
         const r = await post(`/api/rooms/${code}/join`, { name: name.value, secret });
         secret = r.result.secret;
-        localStorage.setItem(`jaarplaat:${code}`, secret);
+        localStorage.setItem(`shitster:${code}`, secret);
         connect();
       } catch (err) { toast(err.message); }
     },
@@ -241,7 +241,7 @@ function doubtList() {
 function lobby() {
   const canJoin = !state.me;
   return h('div', { className: 'stack' },
-    h('div', { className: 'row' }, h('h1', { className: 'grow' }, 'Jaarplaat'), h('span', { className: 'code', style: 'font-size:26px' }, state.code)),
+    h('div', { className: 'row' }, h('h1', { className: 'grow' }, 'Shitster'), h('span', { className: 'code', style: 'font-size:26px' }, state.code)),
     state.isHost ? h('div', { className: 'panel stack', style: 'justify-items:center;text-align:center' }, qr(state.joinUrl),
       h('p', { className: 'soft small', style: 'overflow-wrap:anywhere' }, `Scan om mee te doen, of ga naar ${state.joinUrl}`)) : null,
     canJoin ? h('div', { className: 'tight' }, h('b', {}, state.isHost ? 'Speel je zelf ook mee?' : 'Doe mee'), joinForm('Meedoen')) : null,
@@ -409,6 +409,6 @@ if (code) {
   connect();
 } else {
   needsPassword = await fetch('/api/config').then((r) => r.json()).then((c) => c.password).catch(() => false);
-  await loadRecent(localStorage.getItem('jaarplaat:wachtwoord') ?? '');
+  await loadRecent(localStorage.getItem('shitster:wachtwoord') ?? '');
   render();
 }

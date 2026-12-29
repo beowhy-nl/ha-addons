@@ -6,7 +6,7 @@ een eigen map met eigen documentatie.
 | App | Wat het doet | Documentatie |
 | --- | --- | --- |
 | **Xtream Filter** | Filter tussen een IPTV-app en een Xtream-provider: je kiest welke categorieën de app te zien krijgt. Verkeer naar de provider gaat door een WireGuard-tunnel; video loopt nooit via Home Assistant. | [xtream_filter/DOCS.md](xtream_filter/DOCS.md) |
-| **Jaarplaat** | Muziektijdlijn-spel: hoor een nummer en leg het op de goede plek in je tijdlijn. Iedereen speelt op de eigen telefoon. | [jaarplaat/DOCS.md](jaarplaat/DOCS.md) |
+| **Shitster** | Muziektijdlijn-spel: hoor een nummer en leg het op de goede plek in je tijdlijn. Iedereen speelt op de eigen telefoon. | [shitster/DOCS.md](shitster/DOCS.md) |
 
 ## Installeren
 
@@ -34,10 +34,10 @@ pip install -r xtream_filter/requirements.txt pytest pytest-asyncio
 pytest
 ```
 
-Jaarplaat (Node.js 20 of nieuwer, zonder extra pakketten):
+Shitster (Node.js 20 of nieuwer, zonder extra pakketten):
 
 ```bash
-cd jaarplaat && npm test
+cd shitster && npm test
 ```
 
 Een app toevoegen doe je in een nieuwe map met een eigen `config.yaml`. Verhoog
