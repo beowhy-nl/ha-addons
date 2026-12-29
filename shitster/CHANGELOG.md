@@ -1,3 +1,9 @@
+# 0.4.0
+
+- Het spelleiderswachtwoord mag nu ook leeg blijven als het spel via internet bereikbaar is. Iedereen met het adres kan dan een spel klaarzetten.
+- Het log toont wanneer een spel start, wie er meedoen en wie er wint.
+- Uitleg waar je eerder gekozen playlists vindt als er een wachtwoord nodig is.
+
 # 0.3.0
 
 - Snelkeuze van de laatste 30 gekozen Deezer-playlists.

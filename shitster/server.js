@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Game, GameError } from './lib/game.js';
 import * as music from './lib/music.js';
 import { RecentLists } from './lib/recent.js';
+import { endLine, log, startLine } from './lib/log.js';
 import { Limiter, clientIp, isPublic, readOptions, sameSecret } from './lib/access.js';
 
 const options = await readOptions();
@@ -15,6 +16,7 @@ const recent = await new RecentLists(path.join(music.DATA, 'playlists.json')).lo
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const VERSION = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version;
 const MAX_ROOMS = 50;
 const MAX_CLIENTS = 60;
 const IDLE_MS = 6 * 3600e3;
@@ -55,13 +57,13 @@ const wrongPasswords = new Limiter(8, 10 * 60e3);
 const newRooms = new Limiter(20, 60 * 60e3);
 const wrongCodes = new Limiter(30, 10 * 60e3);
 
+/** Zonder wachtwoord mag een vreemde via internet geen eerdere playlists weghalen. */
+const mayForget = (req) => !!HOST_PASSWORD || !isPublic(req);
+
 /** Alleen de spelleider heeft het wachtwoord nodig; meespelen gaat met de QR. */
 function checkPassword(body, req) {
   const ip = clientIp(req);
-  if (!HOST_PASSWORD) {
-    if (isPublic(req)) throw new GameError('Dit spel staat op internet zonder wachtwoord. Stel eerst een spelleiderswachtwoord in.');
-    return;
-  }
+  if (!HOST_PASSWORD) return; // bewuste keuze van de eigenaar: iedereen mag een spel klaarzetten
   if (wrongPasswords.full(ip)) throw new GameError('Te vaak geprobeerd. Wacht tien minuten.');
   if (sameSecret(String(body.password ?? ''), HOST_PASSWORD)) return;
   wrongPasswords.add(ip);
@@ -133,6 +135,10 @@ async function prepareDeck(room, songs) {
 function sync(room) {
   const { game } = room;
   if (room.progress.done && !room.deck.length) game.exhaust();
+  if (!room.endLogged && (game.winner || game.phase === 'finished')) {
+    room.endLogged = true;
+    log(endLine(room, game.players, game.winner));
+  }
   if (game.phase === 'ready' && room.audio?.song !== game.song) loadAudio(room);
 
   const key = ['playing', 'challenge'].includes(game.phase) ? `${game.phase}:${game.song.id}` : '';
@@ -205,7 +211,9 @@ function act(room, secret, body) {
     case 'start':
       host();
       if (!enoughSongs(room)) throw new GameError('Er staan nog niet genoeg nummers klaar.');
-      return game.start();
+      game.start();
+      room.endLogged = false;
+      return log(startLine(room, game.players));
     case 'play':
       host();
       if (!room.audio?.url) throw new GameError('Het fragment wordt nog opgehaald.');
@@ -300,7 +308,9 @@ async function api(req, res, url) {
 async function page(res, pathname) {
   const name = pathname === '/' || /^\/j\/[^/]*$/.test(pathname) ? 'index.html' : path.basename(pathname);
   try {
-    const data = await readFile(path.join(PUBLIC, name));
+    let data = await readFile(path.join(PUBLIC, name));
+    // Een nieuw adres per versie, zodat geen browser of proxy oude bestanden blijft gebruiken.
+    if (name === 'index.html') data = data.toString().replaceAll('{versie}', VERSION);
     res.writeHead(200, {
       'Content-Type': `${TYPES[path.extname(name)] ?? 'application/octet-stream'}; charset=utf-8`,
       'Cache-Control': 'no-cache',
@@ -315,10 +325,11 @@ async function page(res, pathname) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname === '/api/config') json(res, 200, { password: !!HOST_PASSWORD });
+    if (url.pathname === '/api/config') json(res, 200, { password: !!HOST_PASSWORD, mayForget: mayForget(req) });
     else if (url.pathname === '/api/recent' && req.method === 'POST') {
       const body = await readBody(req);
       checkPassword(body, req); // wat er thuis gespeeld is, gaat vreemden niets aan
+      if (body.remove && !mayForget(req)) throw new GameError('Via internet kan dit alleen als er een spelleiderswachtwoord is ingesteld.');
       if (body.remove) await recent.remove(body.remove);
       json(res, 200, { lists: recent.items });
     } else if (url.pathname.startsWith('/api/rooms')) await api(req, res, url);
@@ -343,7 +354,7 @@ server.listen(PORT, () => {
   if (options.homeAssistant) {
     console.log('  Open het spel op http://<adres van Home Assistant>:<poort uit het tabblad Configuratie>');
     if (options.publicUrl) console.log(`  Adres in de QR: ${options.publicUrl}`);
-    console.log(`  Spelleiderswachtwoord: ${HOST_PASSWORD ? 'ingesteld' : 'niet ingesteld, dus alleen thuis te gebruiken'}`);
+    console.log(`  Spelleiderswachtwoord: ${HOST_PASSWORD ? 'ingesteld' : 'niet ingesteld, iedereen met het adres kan een spel klaarzetten'}`);
     return;
   }
   const lan = lanAddress();

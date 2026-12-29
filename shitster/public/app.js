@@ -13,6 +13,7 @@ let doubts = null;
 let loadedAudio = '';
 let busy = false;
 let needsPassword = false;
+let mayForget = true;
 let recent = [];
 let recentOpen = false;
 
@@ -133,15 +134,19 @@ async function loadRecent(password, remove) {
 function recentLists(input, password) {
   const box = h('section', { className: 'tight', 'aria-label': 'Eerder gekozen playlists' });
   const draw = () => {
-    if (!recent.length) { box.hidden = true; return; }
-    box.hidden = false;
+    const locked = password && !password.value;
+    box.hidden = !recent.length && !locked;
+    if (!recent.length) {
+      box.replaceChildren(h('p', { className: 'soft small' }, 'Vul hieronder het spelleiderswachtwoord in om eerder gekozen playlists te zien.'));
+      return;
+    }
     const rows = (recentOpen ? recent : recent.slice(0, RECENT_SHOWN)).map((p) => {
       const link = `https://www.deezer.com/playlist/${p.id}`;
       const chosen = input.value.trim() === link;
       return h('div', { className: `pick ${chosen ? 'chosen' : ''}` },
         h('button', { type: 'button', className: 'grow', 'aria-pressed': String(chosen), onclick: () => { input.value = link; draw(); } },
           h('span', {}, p.name), h('span', { className: 'small count' }, `${p.count} nummers`)),
-        h('button', { type: 'button', className: 'plain', 'aria-label': `${p.name} uit de lijst halen`, onclick: async () => { await loadRecent(password?.value, p.id); draw(); } }, '×'));
+        mayForget && h('button', { type: 'button', className: 'plain', 'aria-label': `${p.name} uit de lijst halen`, onclick: async () => { await loadRecent(password?.value, p.id); draw(); } }, '×'));
     });
     box.replaceChildren(h('b', {}, 'Eerder gekozen'), ...rows, ...(recent.length > RECENT_SHOWN
       ? [h('button', { type: 'button', className: 'plain', onclick: () => { recentOpen = !recentOpen; draw(); } }, recentOpen ? 'Toon minder' : `Toon alle ${recent.length}`)] : []));
@@ -408,7 +413,7 @@ if (code) {
   render();
   connect();
 } else {
-  needsPassword = await fetch('/api/config').then((r) => r.json()).then((c) => c.password).catch(() => false);
+  ({ password: needsPassword, mayForget } = await fetch('/api/config').then((r) => r.json()).catch(() => ({ password: false, mayForget: true })));
   await loadRecent(localStorage.getItem('shitster:wachtwoord') ?? '');
   render();
 }

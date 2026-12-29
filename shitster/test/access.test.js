@@ -34,9 +34,14 @@ async function withServer(port, env, run) {
 const list = 'https://www.deezer.com/playlist/1';
 const viaTunnel = { 'cf-connecting-ip': '203.0.113.5', 'x-forwarded-proto': 'https' };
 
-test('zonder wachtwoord: thuis wel, via internet niet', () => withServer(3171, { HOST_PASSWORD: '', OPTIONS_FILE: '' }, async (post) => {
+test('zonder wachtwoord: ook via internet, maar lijsten weghalen alleen thuis', () => withServer(3171, { HOST_PASSWORD: '', OPTIONS_FILE: '' }, async (post) => {
   assert.equal((await post('/api/rooms', { list })).status, 200);
-  assert.match((await post('/api/rooms', { list }, viaTunnel)).error, /zonder wachtwoord/);
+  assert.equal((await post('/api/rooms', { list }, viaTunnel)).status, 200);
+  assert.equal((await post('/api/recent', {}, viaTunnel)).lists.length, 1);
+  assert.match((await post('/api/recent', { remove: '1' }, viaTunnel)).error, /alleen als/);
+  assert.equal((await post('/api/recent', { remove: '1' })).lists.length, 0);
+  for (let i = 0; i < 19; i++) await post('/api/rooms', { list }, viaTunnel);
+  assert.match((await post('/api/rooms', { list }, viaTunnel)).error, /al veel spellen/);
 }));
 
 test('met wachtwoord: fout wordt geweigerd en na acht keer geblokkeerd, meespelen kan zonder', () => withServer(3172, { HOST_PASSWORD: 'geheim', OPTIONS_FILE: '' }, async (post) => {
