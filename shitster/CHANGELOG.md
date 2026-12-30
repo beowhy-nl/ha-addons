@@ -1,3 +1,7 @@
+# 0.6.1
+
+- De tegel na de onthulling is rustiger: het Spotify-logo staat linksboven en het Deezer-logo rechtsboven in plaats van tekstlinks. De tekst staat lager en de hoes is beter zichtbaar.
+
 # 0.6.0
 
 - Na de onthulling staat het nummer op een tegel met de albumhoes. Een tik zoekt het op in Spotify, zodat je het aan een afspeellijst kunt toevoegen.
