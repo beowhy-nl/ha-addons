@@ -65,3 +65,51 @@ test('QR volgt het adres waarop het spel is geopend, ook achter de tunnel', () =
   const state = JSON.parse((await send(`/api/rooms/${room.code}/events?secret=${room.secret}`, 'GET', {})).split('\n')[0].slice(6));
   assert.equal(state.joinUrl, `https://muziek.example.com/j/${room.code}`);
 }));
+
+test('andere playlist met dezelfde spelers', () => withServer(3175, { HOST_PASSWORD: 'geheim', OPTIONS_FILE: '' }, async (post) => {
+  const room = await post('/api/rooms', { list, password: 'geheim' }, viaTunnel);
+  const url = `/api/rooms/${room.code}`;
+  const { secret } = (await post(`${url}/join`, { name: 'Oma' }, viaTunnel)).result;
+  const change = (who, body = {}) => post(`${url}/action`, { secret: who, type: 'changeList', list: 'https://www.deezer.com/playlist/2', ...body }, viaTunnel);
+  assert.match((await change(secret)).error, /Alleen de spelleider/);
+  assert.match((await change(room.secret, { list: 'niets' })).error, /te weinig nummers/);
+  assert.equal((await change(room.secret)).result, true);
+  // De spelleider ziet eerdere playlists zonder het wachtwoord opnieuw in te vullen, een speler niet.
+  assert.deepEqual((await post('/api/recent', { code: room.code, secret: room.secret }, viaTunnel)).lists.map((x) => x.id), ['2', '1']);
+  assert.match((await post('/api/recent', { code: room.code, secret }, viaTunnel)).error, /klopt niet/);
+}));
+
+test('wie aan de beurt is start, herhaalt en geeft de beurt door; anderen niet', () => withServer(3176, { HOST_PASSWORD: '', OPTIONS_FILE: '' }, async (post, port) => {
+  const room = await post('/api/rooms', { list });
+  const url = `/api/rooms/${room.code}`;
+  const view = async (secret) => {
+    const stop = new AbortController();
+    const res = await fetch(`http://localhost:${port}${url}/events?secret=${secret}`, { signal: stop.signal });
+    const { value } = await res.body.getReader().read();
+    stop.abort();
+    return JSON.parse(Buffer.from(value).toString().split('\n')[0].slice(6));
+  };
+  const until = async (ok) => { for (let i = 0; i < 150; i++) { const v = await view(room.secret); if (ok(v)) return v; await new Promise((r) => setTimeout(r, 100)); } throw new Error('duurt te lang'); };
+  const an = (await post(`${url}/join`, { name: 'An' })).result.secret;
+  const bo = (await post(`${url}/join`, { name: 'Bo' })).result.secret;
+  const act = (secret, type, extra) => post(`${url}/action`, { secret, type, ...extra });
+  await until((v) => v.canStart);
+  await act(room.secret, 'start');
+  await until((v) => v.audioReady);
+  assert.match((await act(bo, 'play')).error, /aan de beurt/);
+  assert.match((await act('', 'play')).error, /aan de beurt/);
+  assert.match((await act(an, 'replay')).error, /geen nummer/);
+  assert.equal((await act(an, 'play')).result, true);
+  assert.equal((await act(an, 'replay')).result, true);
+  assert.match((await act(bo, 'replay')).error, /aan de beurt/);
+  // Alleen het apparaat van de spelleider krijgt het geluid; niemand krijgt het nummer te zien.
+  const [host, player] = [await view(room.secret), await view(an)];
+  assert.deepEqual([host.playCount, !!host.audioUrl, host.song], [2, true, null]);
+  assert.deepEqual([player.playCount, player.audioUrl, player.song], [2, null, null]);
+  await act(an, 'select', { slot: 0 });
+  await act(an, 'confirm');
+  await act(room.secret, 'reveal');
+  assert.match((await act(bo, 'next')).error, /aan de beurt/);
+  await act(an, 'next');
+  assert.equal((await view(bo)).active, (await view(bo)).me);
+}));

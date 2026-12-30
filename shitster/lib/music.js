@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 export class ListError extends Error {}
 
 const MAX_SONGS = 150;
-const UA = { 'User-Agent': 'Shitster/0.4 (prive muziekspel)' };
+const UA = { 'User-Agent': 'Shitster/0.5 (prive muziekspel)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Eén verzoek tegelijk met een vaste pauze, gedeeld door alle spellen. */

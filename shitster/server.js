@@ -70,13 +70,22 @@ function checkPassword(body, req) {
   throw new GameError('Het spelleiderswachtwoord klopt niet.');
 }
 
-async function createRoom(body, req) {
-  checkPassword(body, req);
+/** Leest de playlist in; telt mee voor de limiet, want het vraagt veel van Deezer en MusicBrainz. */
+async function loadList(body, req) {
   if (newRooms.full(clientIp(req))) throw new GameError('Je hebt net al veel spellen gemaakt. Probeer het later opnieuw.');
   newRooms.add(clientIp(req));
-  if (rooms.size >= MAX_ROOMS) throw new GameError('Er lopen al te veel spellen op deze server.');
   const list = await music.readList(String(body.list ?? ''));
   if (list.id) await recent.add(list);
+  return list;
+}
+
+const freshProgress = (list) => ({ total: list.songs.length, checked: 0, noFragment: 0, done: false });
+const settings = (body) => ({ target: clamp(body.target, 3, 20, 10), turnSeconds: clamp(body.turnSeconds, 0, 300, 0) });
+
+async function createRoom(body, req) {
+  checkPassword(body, req);
+  if (rooms.size >= MAX_ROOMS) throw new GameError('Er lopen al te veel spellen op deze server.');
+  const list = await loadList(body, req);
   const room = {
     code: newCode(),
     hostSecret: randomBytes(16).toString('hex'),
@@ -86,15 +95,15 @@ async function createRoom(body, req) {
     clients: new Set(),
     deck: [],
     doubts: [],
-    progress: { total: list.songs.length, checked: 0, noFragment: 0, done: false },
+    progress: freshProgress(list),
     audio: null,
+    plays: 0, // telt hoe vaak het fragment moet klinken; het apparaat van de spelleider speelt het af
     timer: null,
     timerKey: '',
     touched: Date.now(),
   };
   room.game = new Game({
-    target: clamp(body.target, 3, 20, 10),
-    turnSeconds: clamp(body.turnSeconds, 0, 300, 0),
+    ...settings(body),
     draw: () => (room.deck.length ? room.deck.splice(randomInt(room.deck.length), 1)[0] : null),
     putBack: (songs) => room.deck.push(...songs),
   });
@@ -103,14 +112,29 @@ async function createRoom(body, req) {
   return room;
 }
 
+/** De spelleider kiest voor dezelfde spelers een andere playlist, in de wachtruimte of na afloop. */
+async function changeList(room, secret, body, req) {
+  if (secret !== room.hostSecret) throw new GameError('Alleen de spelleider kan dit.');
+  const ready = () => { if (!['lobby', 'finished'].includes(room.game.phase)) throw new GameError('Dat kan pas na dit spel.'); };
+  ready();
+  const list = await loadList(body, req);
+  ready(); // tijdens het inlezen kan het spel gestart zijn
+  room.game.changeList(settings(body));
+  Object.assign(room, { listName: list.name, deck: [], doubts: [], progress: freshProgress(list) });
+  prepareDeck(room, list.songs);
+  return true;
+}
+
 async function prepareDeck(room, songs) {
-  const alive = () => rooms.get(room.code) === room;
+  const { progress } = room;
+  const alive = () => rooms.get(room.code) === room && room.progress === progress; // stopt bij een andere playlist
   const queue = songs.map((wanted) => ({ wanted, tries: 1 }));
   while (queue.length) {
     if (!alive()) return;
     const item = queue.shift();
     try {
       const song = await music.resolve(item.wanted);
+      if (!alive()) return;
       if (song?.retry && item.tries < 3) {
         item.tries++;
         queue.push(item);
@@ -120,6 +144,7 @@ async function prepareDeck(room, songs) {
       else if (song.year) room.deck.push(song);
       else room.doubts.push(song);
     } catch (e) {
+      if (!alive()) return;
       room.progress.noFragment++;
       console.error(`Opzoeken mislukt: ${e.message}`);
     }
@@ -188,6 +213,8 @@ function view(room, secret) {
     isHost,
     remaining: room.deadline ? Math.max(0, room.deadline - Date.now()) : null,
     audioReady: !!room.audio?.url,
+    playCount: room.plays,
+    hostOnline: [...room.clients].some((c) => c.secret === room.hostSecret),
     audioUrl: isHost && ['ready', 'playing', 'challenge', 'reveal'].includes(state.phase) ? room.audio?.url ?? null : null,
     deck: { ...room.progress, ready: room.deck.length, doubts: room.doubts.length },
     canStart: enoughSongs(room),
@@ -206,6 +233,7 @@ function act(room, secret, body) {
   const isHost = secret === room.hostSecret;
   const me = room.members.get(secret);
   const host = () => { if (!isHost) throw new GameError('Alleen de spelleider kan dit.'); };
+  const turn = () => { if (!isHost && (!me || game.active?.id !== me)) throw new GameError('Alleen wie aan de beurt is, kan dit.'); };
   const mine = () => { if (!me) throw new GameError('Je doet niet mee aan dit spel.'); return me; };
   switch (body.type) {
     case 'start':
@@ -215,10 +243,17 @@ function act(room, secret, body) {
       room.endLogged = false;
       return log(startLine(room, game.players));
     case 'play':
-      host();
+      turn();
       if (!room.audio?.url) throw new GameError('Het fragment wordt nog opgehaald.');
-      return game.play();
-    case 'next': host(); return game.next();
+      game.play();
+      room.plays++;
+      return true;
+    case 'replay':
+      turn();
+      if (!['playing', 'challenge', 'reveal'].includes(game.phase)) throw new GameError('Er speelt nu geen nummer.');
+      room.plays++;
+      return true;
+    case 'next': turn(); return game.next();
     case 'reveal': host(); if (game.phase === 'challenge') game.reveal(); return undefined;
     case 'skipTurn': host(); return game.skipTurn();
     case 'rematch': host(); return game.rematch();
@@ -299,7 +334,8 @@ async function api(req, res, url) {
     room.members.set(secret, room.game.join(body.name).id);
     result = { secret };
   } else if (action === 'action') {
-    result = act(room, String(body.secret ?? ''), body);
+    const secret = String(body.secret ?? '');
+    result = body.type === 'changeList' ? await changeList(room, secret, body, req) : act(room, secret, body);
   } else return json(res, 404, { error: 'Niet gevonden.' });
   json(res, 200, { ok: true, result });
   return sync(room);
@@ -328,7 +364,9 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/config') json(res, 200, { password: !!HOST_PASSWORD, mayForget: mayForget(req) });
     else if (url.pathname === '/api/recent' && req.method === 'POST') {
       const body = await readBody(req);
-      checkPassword(body, req); // wat er thuis gespeeld is, gaat vreemden niets aan
+      // Wat er thuis gespeeld is, gaat vreemden niets aan. De spelleider van een lopend spel gaf het wachtwoord al.
+      const room = rooms.get(String(body.code ?? ''));
+      if (!room || body.secret !== room.hostSecret) checkPassword(body, req);
       if (body.remove && !mayForget(req)) throw new GameError('Via internet kan dit alleen als er een spelleiderswachtwoord is ingesteld.');
       if (body.remove) await recent.remove(body.remove);
       json(res, 200, { lists: recent.items });

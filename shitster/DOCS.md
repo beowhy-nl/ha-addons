@@ -45,6 +45,12 @@ Het adres is dan voor iedereen op internet te openen. Het geeft geen toegang tot
 
 Houd het bij familie en vrienden: Deezer staat de fragmenten alleen toe voor niet-commercieel gebruik in familiekring.
 
+## Telefoons wakker houden
+
+Open je het spel via een `https://`-adres, dan gaan telefoons tijdens het spel niet vanzelf op slot. Een iPhone doet dit na de eerste tik op het scherm. Na de uitslag, of na een kwartier zonder dat er iets gebeurt, mag de telefoon weer slapen.
+
+Via `http://` met het IP-adres staan browsers dit niet toe. Zet dan de schermvergrendeling van de telefoon tijdelijk langer. In de energiebesparende stand kan de telefoon het ook weigeren.
+
 ## Zien wie er speelt
 
 In het tabblad **Logboek** van de app staat wanneer een spel start, met welke spelers en playlist, en wie er wint:

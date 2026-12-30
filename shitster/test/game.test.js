@@ -137,3 +137,15 @@ test('speler die aan de beurt is verlaat het spel', () => {
   assert.equal(game.phase, 'ready');
   assert.throws(() => game.remove(bo.id), /laatste/);
 });
+
+test('andere playlist: spelers blijven, kaarten en munten beginnen opnieuw', () => {
+  const songs = Array.from({ length: 9 }, (_, i) => ({ id: i, artist: 'a', title: `t${i}`, year: 1990 }));
+  const game = new Game({ draw: () => songs.shift() ?? null, target: 5 });
+  game.join('An'); game.join('Bo');
+  game.start();
+  assert.throws(() => game.changeList({ target: 10, turnSeconds: 30 }), /na dit spel/);
+  game.phase = 'finished'; game.winner = game.players[0].id;
+  game.changeList({ target: 10, turnSeconds: 30 });
+  assert.deepEqual([game.phase, game.winner, game.target, game.turnSeconds], ['lobby', null, 10, 30]);
+  assert.deepEqual(game.players.map((p) => [p.name, p.cards.length, p.tokens]), [['An', 0, 2], ['Bo', 0, 2]]);
+});

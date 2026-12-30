@@ -260,6 +260,14 @@ export class Game {
     this.phase = 'lobby';
   }
 
+  /** Zelfde spelers, andere nummers: terug naar de wachtruimte met eventueel andere instellingen. */
+  changeList({ target, turnSeconds }) {
+    need(['lobby', 'finished'].includes(this.phase), 'Dat kan pas na dit spel.');
+    if (this.phase === 'finished') this.rematch();
+    this.target = target;
+    this.turnSeconds = turnSeconds;
+  }
+
   /** Wat iedereen mag zien. Het nummer blijft geheim tot de onthulling. */
   view() {
     const revealed = this.phase === 'reveal' || (this.phase === 'finished' && this.result);

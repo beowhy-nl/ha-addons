@@ -1,3 +1,11 @@
+# 0.5.0
+
+- Telefoons blijven tijdens een spel wakker. Dit werkt alleen als je het spel via een https-adres opent, zoals via Cloudflare.
+- De naam van een speler wordt per browser onthouden en bij een volgend spel vast ingevuld.
+- Na een spel, of al in de wachtruimte, kan de spelleider een andere playlist kiezen. Alle spelers blijven meedoen.
+- Wie aan de beurt is, start het nummer op de eigen telefoon, kan het opnieuw laten horen en geeft de beurt door. De muziek komt uit het apparaat van de spelleider, dat na de start niemand meer hoeft te bedienen.
+- Een spelleider die niet meespeelt, krijgt een groot overzichtsscherm met de stand, handig op een laptop of tv.
+
 # 0.4.0
 
 - Het spelleiderswachtwoord mag nu ook leeg blijven als het spel via internet bereikbaar is. Iedereen met het adres kan dan een spel klaarzetten.
