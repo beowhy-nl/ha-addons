@@ -417,6 +417,16 @@ function canChallenge() {
   return !!me && me.id !== state.active && me.tokens > 0 && !me.passed && !state.challenges.some((c) => c.player === me.id);
 }
 
+const spotifySearch = (s) => `https://open.spotify.com/search/${encodeURIComponent(`${s.artist} ${s.title}`)}`;
+
+/** Het onthulde nummer op zijn albumhoes. Een tik zoekt het op in Spotify, in de app of een nieuw venster; het spel blijft open. */
+function songTile(s) {
+  return h('a', { className: 'song', href: spotifySearch(s), target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${s.title} van ${s.artist} uit ${s.year}, zoek in Spotify` },
+    s.cover ? h('img', { src: s.cover, alt: '' }) : null,
+    h('span', { className: 'year' }, String(s.year)), h('span', { className: 'title' }, s.title), h('span', {}, s.artist),
+    h('span', { className: 'hint' }, 'Zoek in Spotify ↗'));
+}
+
 function stage() {
   const { phase, me, active } = state;
   const name = playerById(active)?.name;
@@ -427,8 +437,7 @@ function stage() {
     const winner = r.winner && playerById(r.winner);
     const verdict = r.correct ? `Goed gelegd door ${name}!` : winner ? `${winner.name} kaapt de kaart!` : 'Mis, de kaart verdwijnt.';
     return h('div', { className: 'answer' },
-      s.cover ? h('img', { src: s.cover, alt: '' }) : null,
-      h('div', { className: 'year' }, String(s.year)), h('h2', {}, s.title), h('p', { className: 'soft' }, s.artist),
+      songTile(s),
       h('h2', { className: r.winner ? 'good' : 'bad' }, verdict),
       s.link && !(state.isHost && !me) ? h('a', { href: s.link, target: '_blank', rel: 'noopener', className: 'soft small' }, 'Beluister op Deezer') : null);
   }

@@ -1,3 +1,7 @@
+# 0.6.0
+
+- Na de onthulling staat het nummer op een tegel met de albumhoes. Een tik zoekt het op in Spotify, zodat je het aan een afspeellijst kunt toevoegen.
+
 # 0.5.0
 
 - Telefoons blijven tijdens een spel wakker. Dit werkt alleen als je het spel via een https-adres opent, zoals via Cloudflare.

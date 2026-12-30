@@ -1,6 +1,6 @@
 {
   "name": "shitster",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Muziektijdlijn-spel op je eigen telefoon",
   "private": true,
   "type": "module",

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 export class ListError extends Error {}
 
 const MAX_SONGS = 150;
-const UA = { 'User-Agent': 'Shitster/0.5 (prive muziekspel)' };
+const UA = { 'User-Agent': 'Shitster/0.6 (prive muziekspel)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Eén verzoek tegelijk met een vaste pauze, gedeeld door alle spellen. */
@@ -251,5 +251,5 @@ export async function resolve(wanted) {
   let retry = false;
   try { years = await yearsInMusicBrainz(wanted.artist, wanted.title); } catch { retry = true; }
   const { year, options } = decideYear({ given: wanted.year, years, isrc: isrcYear(full.isrc), released: yearOf(full.release_date) });
-  return { id: full.id, artist, title, year, options, retry, cover: full.album?.cover_medium ?? null, link: full.link ?? null };
+  return { id: full.id, artist, title, year, options, retry, cover: full.album?.cover_big ?? full.album?.cover_medium ?? null, link: full.link ?? null };
 }
