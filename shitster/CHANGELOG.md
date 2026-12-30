@@ -1,3 +1,7 @@
+# 0.5.0
+
+- Telefoons blijven tijdens een spel wakker. Dit werkt alleen als je het spel via een https-adres opent, zoals via Cloudflare.
+
 # 0.4.0
 
 - Het spelleiderswachtwoord mag nu ook leeg blijven als het spel via internet bereikbaar is. Iedereen met het adres kan dan een spel klaarzetten.

@@ -68,6 +68,7 @@ function connect() {
     deadline = state.remaining === null ? null : Date.now() + state.remaining;
     syncAudio();
     render();
+    stirred();
   };
   source.onerror = () => {
     if (source.readyState !== EventSource.CLOSED) return;
@@ -83,6 +84,38 @@ function connect() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && code && source?.readyState === EventSource.CLOSED) connect();
 });
+
+// ---------- scherm aanhouden ----------
+
+// Zolang er gespeeld wordt, gaat de telefoon niet vanzelf op slot. Browsers staan dit alleen toe via
+// https. iPhones willen eerst een tik, en na wisselen van app vervalt het; daarom vragen we het vaker.
+const IDLE_MS = 15 * 60e3; // een vergeten telefoon mag na een kwartier zonder nieuws weer slapen
+
+let wakeLock = null;
+let wakeAsked = false;
+let idle = false;
+let idleTimer;
+
+const wantAwake = () => !!state && state.phase !== 'finished' && !idle && document.visibilityState === 'visible';
+
+async function syncWake() {
+  if (!('wakeLock' in navigator) || wakeAsked) return;
+  if (!wantAwake()) { wakeLock?.release(); wakeLock = null; return; }
+  if (wakeLock && !wakeLock.released) return;
+  wakeAsked = true;
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch { wakeLock = null; } // mag nu niet: bij de volgende tik opnieuw
+  wakeAsked = false;
+  if (!wantAwake()) syncWake();
+}
+
+function stirred() {
+  idle = false;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { idle = true; syncWake(); }, IDLE_MS);
+  syncWake();
+}
+document.addEventListener('click', stirred, true);
+document.addEventListener('visibilitychange', syncWake);
 
 // ---------- geluid (alleen bij de spelleider) ----------
 
