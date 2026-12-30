@@ -33,6 +33,7 @@ Dat apparaat speelt de muziek af. Koppel hem eventueel aan een speaker. Laat de 
 
 ## Goed om te weten
 
+- Leuk nummer gehoord? Tik na de onthulling op de tegel met de albumhoes. Spotify opent dan met een zoekopdracht, in de app of een nieuw venster.
 - Van elk nummer klinkt een fragment van 30 seconden. Deezer staat dat toe voor niet-commercieel gebruik in familiekring.
 - Een nummer doet alleen mee als het jaar voldoende bevestigd is. Twijfelgevallen kan de spelleider voor de start zelf nakijken.
 - Uit lange lijsten kiest het spel willekeurig 150 nummers.

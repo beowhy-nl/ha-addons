@@ -58,8 +58,13 @@ button:disabled { opacity: .45; cursor: default; }
 .slot.taken { border-style: solid; border-color: var(--gold); color: var(--ink); opacity: 1; }
 .slot.mine { background: var(--gold); border-color: var(--gold); border-style: solid; color: #1b1430; opacity: 1; }
 .answer { display: grid; gap: 4px; justify-items: center; text-align: center; }
-.answer img { width: 116px; height: 116px; border-radius: 12px; }
-.answer .year { font-size: 60px; line-height: 1; font-weight: 800; letter-spacing: -.03em; color: var(--gold); }
+.song { position: relative; isolation: isolate; overflow: hidden; width: min(100%, 290px); aspect-ratio: 1; border-radius: 18px; padding: 16px; background: var(--panel); color: #fff; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; line-height: 1.25; text-shadow: 0 1px 8px #000; }
+.song img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.song::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#0d08191a, #0d0819cc 58%, #0d0819f2); }
+.song span { max-width: 100%; overflow-wrap: anywhere; }
+.song .year { font-size: 3.4em; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; color: var(--gold); }
+.song .title { font-size: 1.2em; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.song .hint { margin-top: .7em; font-size: .82em; font-weight: 600; padding: .35em .9em; border-radius: 999px; border: 1.5px solid #ffffff80; }
 .good { color: var(--good); } .bad { color: var(--bad); }
 
 .bar { position: sticky; bottom: 0; margin: 0 -16px; background: #150f27; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
@@ -88,8 +93,7 @@ main.wide .bar { margin: auto -3vw 0; }
 @media (min-width: 760px) { .halves { grid-template-columns: 1fr 1fr; } }
 main.wide .disc { width: clamp(84px, 14vw, 260px); height: clamp(84px, 14vw, 260px); }
 main.wide .clock { font-size: clamp(30px, 5vw, 96px); line-height: 1; }
-main.wide .answer img { width: clamp(116px, 13vw, 250px); height: auto; }
-main.wide .answer .year { font-size: clamp(60px, 8vw, 160px); }
+main.wide .song { width: min(100%, clamp(290px, 30vw, 560px)); }
 .scores { display: grid; gap: .6em; }
 .scores.many { font-size: .85em; gap: .45em; }
 @media (min-width: 760px) { .scores.many { grid-template-columns: 1fr 1fr; } }
@@ -113,7 +117,6 @@ main.wide .answer .year { font-size: clamp(60px, 8vw, 160px); }
   main.wide h2 { font-size: min(2.6vw, 4.4vh); }
   main.wide .disc { width: 20vh; height: 20vh; }
   main.wide .clock { font-size: 7vh; }
-  main.wide .answer img { width: 13vh; }
-  main.wide .answer .year { font-size: 11vh; }
+  main.wide .song { width: min(100%, 60vh); aspect-ratio: auto; height: 37vh; padding: 1.6vh 2vh; }
   main.wide .bar { padding-top: 4px; padding-bottom: 4px; }
 }
