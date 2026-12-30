@@ -20,6 +20,7 @@ Die telefoon speelt de muziek af. Koppel hem eventueel aan een speaker. Laat de 
 2. Kies het aantal kaarten om te winnen en eventueel een timer, en tik op **Spel klaarzetten**.
 3. De anderen scannen de QR en vullen een naam in. Een team gebruikt samen een telefoon.
 4. Zodra er genoeg nummers klaarstaan, kun je starten. De rest wordt tijdens het spel opgezocht.
+5. Na afloop kiest de spelleider **Nog een keer** (zelfde playlist) of **Andere playlist**. De spelers blijven in het spel en hoeven niet opnieuw te scannen.
 
 | Munten | |
 | --- | --- |

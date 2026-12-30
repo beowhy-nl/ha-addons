@@ -16,6 +16,7 @@ let needsPassword = false;
 let mayForget = true;
 let recent = [];
 let recentOpen = false;
+let choosing = false; // de spelleider kiest een andere playlist voor dezelfde spelers
 
 /** Bouwt een element; tekst gaat altijd als tekst de pagina in, nooit als HTML. */
 function h(tag, props = {}, ...children) {
@@ -153,10 +154,10 @@ function card(c, extra = '') {
 const RECENT_SHOWN = 5;
 
 async function loadRecent(password, remove) {
-  if (needsPassword && !password) return;
+  if (needsPassword && !password && !code) return;
   try {
-    recent = (await post('/api/recent', { password, remove })).lists;
-    localStorage.setItem('shitster:wachtwoord', password ?? '');
+    recent = (await post('/api/recent', { password, remove, code, secret })).lists;
+    if (password) localStorage.setItem('shitster:wachtwoord', password);
   } catch (e) {
     if (/klopt niet/.test(e.message)) localStorage.removeItem('shitster:wachtwoord');
     if (remove) toast(e.message);
@@ -190,17 +191,37 @@ function recentLists(input, password) {
   return box;
 }
 
-function home() {
+async function loadConfig() {
+  ({ password: needsPassword, mayForget } = await fetch('/api/config').then((r) => r.json()).catch(() => ({ password: false, mayForget: true })));
+  await loadRecent(localStorage.getItem('shitster:wachtwoord') ?? '');
+}
+
+async function chooseList() {
+  await loadConfig();
+  choosing = true;
+  render();
+  scrollTo(0, 0);
+}
+
+/** Startscherm, of met `inRoom` het kiezen van een andere playlist voor dezelfde spelers. */
+function home(inRoom = false) {
+  const goal = inRoom ? state.target : 10;
+  const seconds = inRoom ? state.turnSeconds : 0;
   const list = h('textarea', { id: 'list', placeholder: 'https://www.deezer.com/playlist/…\n\nof een lijst:\nDoe Maar - De bom (1982)\nABBA - Dancing Queen (1976)', autocapitalize: 'off', spellcheck: false });
-  const target = h('select', {}, [5, 10, 15].map((n) => h('option', { value: n, selected: n === 10 }, `${n} kaarten`)));
-  const timer = h('select', {}, [[0, 'Geen timer'], [30, '30 seconden'], [60, '1 minuut'], [90, '1,5 minuut']].map(([v, t]) => h('option', { value: v }, t)));
-  const password = needsPassword ? h('input', { type: 'password', value: localStorage.getItem('shitster:wachtwoord') ?? '', autocomplete: 'current-password' }) : null;
+  const target = h('select', {}, [5, 10, 15].map((n) => h('option', { value: n, selected: n === goal }, `${n} kaarten`)));
+  const timer = h('select', {}, [[0, 'Geen timer'], [30, '30 seconden'], [60, '1 minuut'], [90, '1,5 minuut']].map(([v, t]) => h('option', { value: v, selected: v === seconds }, t)));
+  const password = needsPassword && !inRoom ? h('input', { type: 'password', value: localStorage.getItem('shitster:wachtwoord') ?? '', autocomplete: 'current-password' }) : null;
   const go = h('button', { className: 'main wide' }, 'Spel klaarzetten');
   const form = h('form', {
     className: 'stack',
     onsubmit: async (e) => {
       e.preventDefault();
       go.disabled = true; go.textContent = 'Playlist inlezen…';
+      if (inRoom) {
+        if (await act('changeList', { list: list.value, target: target.value, turnSeconds: timer.value })) { choosing = false; doubts = null; render(); scrollTo(0, 0); }
+        else { go.disabled = false; go.textContent = 'Spel klaarzetten'; }
+        return;
+      }
       try {
         const r = await post('/api/rooms', { list: list.value, target: target.value, turnSeconds: timer.value, password: password?.value });
         if (password) localStorage.setItem('shitster:wachtwoord', password.value);
@@ -217,6 +238,12 @@ function home() {
   h('div', { className: 'row' }, h('label', { className: 'grow' }, 'Winnen met', target), h('label', { className: 'grow' }, 'Timer per beurt', timer)),
   password ? h('label', {}, 'Spelleiderswachtwoord', password) : null,
   go);
+  if (inRoom) {
+    return h('div', { className: 'stack' },
+      h('div', { className: 'tight' }, h('h1', {}, 'Andere playlist'), h('p', { className: 'soft' }, state.players.length ? `Deze spelers blijven meedoen: ${state.players.map((p) => p.name).join(', ')}.` : 'De code en de QR blijven hetzelfde.')),
+      form,
+      h('button', { className: 'plain', onclick: () => { choosing = false; render(); } }, 'Terug'));
+  }
   const join = h('input', { placeholder: 'Code', maxLength: 4, autocapitalize: 'characters', autocomplete: 'off', 'aria-label': 'Spelcode' });
   return h('div', { className: 'stack' },
     h('div', { className: 'tight' }, h('h1', {}, 'Shitster'), h('p', { className: 'soft' }, 'Hoor een nummer en leg het op de goede plek in je tijdlijn.')),
@@ -226,7 +253,7 @@ function home() {
 }
 
 function joinForm(text) {
-  const name = h('input', { id: 'name', placeholder: 'Naam van speler of team', maxLength: 20, autocomplete: 'off', 'aria-label': 'Naam van speler of team' });
+  const name = h('input', { id: 'name', value: localStorage.getItem('shitster:naam') ?? '', placeholder: 'Naam van speler of team', maxLength: 20, autocomplete: 'off', 'aria-label': 'Naam van speler of team' });
   return h('form', {
     className: 'row',
     onsubmit: async (e) => {
@@ -235,6 +262,7 @@ function joinForm(text) {
         const r = await post(`/api/rooms/${code}/join`, { name: name.value, secret });
         secret = r.result.secret;
         localStorage.setItem(`shitster:${code}`, secret);
+        localStorage.setItem('shitster:naam', name.value.trim());
         connect();
       } catch (err) { toast(err.message); }
     },
@@ -287,6 +315,7 @@ function lobby() {
       h('div', { className: 'who' }, state.players.map((p) => h('div', { className: `chip ${p.online ? '' : 'away'}` }, p.name, p.id === state.me ? ' (jij)' : '',
         state.isHost ? h('button', { className: 'plain', style: 'min-height:32px;padding:0 4px', 'aria-label': `${p.name} verwijderen`, onclick: () => act('remove', { player: p.id }) }, '×') : null)))),
     deckStatus(), doubtList(),
+    state.isHost ? h('button', { className: 'plain', onclick: chooseList }, 'Andere playlist kiezen') : null,
     state.isHost
       ? h('div', { className: 'bar' }, h('div', {}, h('button', { className: 'main wide', disabled: !state.canStart, onclick: () => act('start') }, state.players.length && !state.canStart ? 'Nog even nummers verzamelen…' : 'Start het spel')))
       : state.me ? h('p', { className: 'soft' }, 'Je doet mee. Wacht tot de spelleider start.') : null);
@@ -405,13 +434,20 @@ function finished() {
     h('div', { className: 'stage' }, h('div', { className: 'disc spin' }), h('h1', {}, w ? `${w.name} wint!` : 'Gelijkspel!'),
       state.outOfSongs ? h('p', { className: 'soft' }, 'De nummers zijn op. De meeste kaarten wint.') : null),
     order.map((p) => h('details', { className: 'panel', open: p.id === (state.me ?? state.winner) }, h('summary', {}, `${p.name}: ${p.cards.length} kaarten`), h('div', { className: 'line' }, p.cards.map((c) => card(c))))),
-    state.isHost ? h('div', { className: 'bar' }, h('div', { className: 'row' }, h('button', { onclick: () => { location.href = '/'; } }, 'Andere playlist'), h('button', { className: 'main', onclick: () => act('rematch') }, 'Nog een keer'))) : null);
+    state.isHost ? h('div', { className: 'bar' }, h('div', {},
+      h('div', { className: 'row' }, h('button', { onclick: chooseList }, 'Andere playlist'), h('button', { className: 'main', onclick: () => act('rematch') }, 'Nog een keer')),
+      h('button', { className: 'plain wide', onclick: () => { location.href = '/'; } }, 'Nieuw spel met andere spelers'))) : null);
 }
 
 let lastPhase = '';
 function render() {
   if (!code) { app.replaceChildren(home()); return; }
   if (!state) { app.replaceChildren(h('p', { className: 'soft' }, 'Verbinden…')); return; }
+  if (choosing && state.isHost && ['lobby', 'finished'].includes(state.phase)) {
+    if (!document.getElementById('list')) app.replaceChildren(home(true)); // staat het er al, dan blijft de invoer staan
+    return;
+  }
+  choosing = false;
   // Niet onder iemands vingers verversen: getypte tekst en focus blijven staan.
   const focus = document.activeElement?.id; const typed = document.getElementById('name')?.value;
   const editing = state.phase === 'lobby' && lastPhase === 'lobby' && doubts && document.activeElement?.type === 'number';
@@ -427,7 +463,7 @@ function render() {
   if (content.querySelector('.bar')) content.classList.add('has-bar');
   app.replaceChildren(content);
   const name = document.getElementById('name');
-  if (name && typed) name.value = typed;
+  if (name && typed !== undefined) name.value = typed;
   if (focus) document.getElementById(focus)?.focus();
   if (jump) scrollTo(0, 0);
   tick();
@@ -446,7 +482,6 @@ if (code) {
   render();
   connect();
 } else {
-  ({ password: needsPassword, mayForget } = await fetch('/api/config').then((r) => r.json()).catch(() => ({ password: false, mayForget: true })));
-  await loadRecent(localStorage.getItem('shitster:wachtwoord') ?? '');
+  await loadConfig();
   render();
 }
