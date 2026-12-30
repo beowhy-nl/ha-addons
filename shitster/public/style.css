@@ -77,3 +77,43 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 .pick .grow span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .pick .count { color: var(--soft); white-space: nowrap; font-weight: 400; }
 .pick .plain { min-width: 44px; }
+
+/* Overzicht voor een spelleider die niet meespeelt: van een afstand leesbaar, ook op een tv. */
+main.wide { max-width: none; padding-left: 3vw; padding-right: 3vw; font-size: clamp(17px, 1.7vw, 34px); }
+main.wide h1 { font-size: clamp(40px, 5vw, 96px); }
+main.wide h2 { font-size: clamp(20px, 2.6vw, 52px); }
+main.wide > * { flex: 1; display: flex; flex-direction: column; gap: clamp(16px, 2.4vw, 44px); }
+main.wide .bar { margin: auto -3vw 0; }
+.halves { display: grid; gap: clamp(16px, 4vw, 80px); align-items: center; }
+@media (min-width: 760px) { .halves { grid-template-columns: 1fr 1fr; } }
+main.wide .disc { width: clamp(84px, 14vw, 260px); height: clamp(84px, 14vw, 260px); }
+main.wide .clock { font-size: clamp(30px, 5vw, 96px); line-height: 1; }
+main.wide .answer img { width: clamp(116px, 13vw, 250px); height: auto; }
+main.wide .answer .year { font-size: clamp(60px, 8vw, 160px); }
+.scores { display: grid; gap: .6em; }
+.scores.many { font-size: .85em; gap: .45em; }
+@media (min-width: 760px) { .scores.many { grid-template-columns: 1fr 1fr; } }
+.score { background: var(--panel); border: .12em solid transparent; border-radius: .8em; padding: .5em .8em; display: grid; gap: .35em; }
+.score.active { border-color: var(--gold); }
+.score.away { opacity: .5; }
+.score b { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.track { height: .4em; border-radius: 1em; background: var(--bg); overflow: hidden; }
+.track > div { height: 100%; background: var(--gold); border-radius: 1em; }
+.across { display: flex; flex-wrap: wrap; gap: .5em; align-items: stretch; }
+.across .card, .mark { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; width: 7.2em; padding: .4em .6em; border-radius: .7em; }
+.across .card b, .mark b { font-size: 1.5em; line-height: 1.15; }
+.across .card span, .mark span { font-size: .68em; }
+.across .card span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mark { display: flex; align-items: center; background: var(--gold); color: #1b1430; width: auto; min-width: 4.5em; font-weight: 600; }
+.mark.bet { background: transparent; border: .12em solid var(--gold); color: var(--gold); }
+/* Op een liggend scherm raakt niemand iets aan, dus alles moet zonder scrollen passen. */
+@media (min-width: 760px) and (max-aspect-ratio: 21/9) and (min-aspect-ratio: 4/3) {
+  main.wide { font-size: clamp(15px, min(1.7vw, 2.7vh), 34px); }
+  main.wide > * { gap: 2.6vh; }
+  main.wide h2 { font-size: min(2.6vw, 4.4vh); }
+  main.wide .disc { width: 20vh; height: 20vh; }
+  main.wide .clock { font-size: 7vh; }
+  main.wide .answer img { width: 13vh; }
+  main.wide .answer .year { font-size: 11vh; }
+  main.wide .bar { padding-top: 4px; padding-bottom: 4px; }
+}

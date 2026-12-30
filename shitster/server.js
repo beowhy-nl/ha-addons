@@ -97,6 +97,7 @@ async function createRoom(body, req) {
     doubts: [],
     progress: freshProgress(list),
     audio: null,
+    plays: 0, // telt hoe vaak het fragment moet klinken; het apparaat van de spelleider speelt het af
     timer: null,
     timerKey: '',
     touched: Date.now(),
@@ -212,6 +213,8 @@ function view(room, secret) {
     isHost,
     remaining: room.deadline ? Math.max(0, room.deadline - Date.now()) : null,
     audioReady: !!room.audio?.url,
+    playCount: room.plays,
+    hostOnline: [...room.clients].some((c) => c.secret === room.hostSecret),
     audioUrl: isHost && ['ready', 'playing', 'challenge', 'reveal'].includes(state.phase) ? room.audio?.url ?? null : null,
     deck: { ...room.progress, ready: room.deck.length, doubts: room.doubts.length },
     canStart: enoughSongs(room),
@@ -230,6 +233,7 @@ function act(room, secret, body) {
   const isHost = secret === room.hostSecret;
   const me = room.members.get(secret);
   const host = () => { if (!isHost) throw new GameError('Alleen de spelleider kan dit.'); };
+  const turn = () => { if (!isHost && (!me || game.active?.id !== me)) throw new GameError('Alleen wie aan de beurt is, kan dit.'); };
   const mine = () => { if (!me) throw new GameError('Je doet niet mee aan dit spel.'); return me; };
   switch (body.type) {
     case 'start':
@@ -239,10 +243,17 @@ function act(room, secret, body) {
       room.endLogged = false;
       return log(startLine(room, game.players));
     case 'play':
-      host();
+      turn();
       if (!room.audio?.url) throw new GameError('Het fragment wordt nog opgehaald.');
-      return game.play();
-    case 'next': host(); return game.next();
+      game.play();
+      room.plays++;
+      return true;
+    case 'replay':
+      turn();
+      if (!['playing', 'challenge', 'reveal'].includes(game.phase)) throw new GameError('Er speelt nu geen nummer.');
+      room.plays++;
+      return true;
+    case 'next': turn(); return game.next();
     case 'reveal': host(); if (game.phase === 'challenge') game.reveal(); return undefined;
     case 'skipTurn': host(); return game.skipTurn();
     case 'rematch': host(); return game.rematch();

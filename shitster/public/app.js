@@ -68,6 +68,7 @@ function connect() {
     state = JSON.parse(e.data);
     deadline = state.remaining === null ? null : Date.now() + state.remaining;
     syncAudio();
+    followPlays();
     render();
     stirred();
   };
@@ -90,7 +91,9 @@ document.addEventListener('visibilitychange', () => {
 
 // Zolang er gespeeld wordt, gaat de telefoon niet vanzelf op slot. Browsers staan dit alleen toe via
 // https. iPhones willen eerst een tik, en na wisselen van app vervalt het; daarom vragen we het vaker.
-const IDLE_MS = 15 * 60e3; // een vergeten telefoon mag na een kwartier zonder nieuws weer slapen
+// Een vergeten telefoon mag na een kwartier zonder nieuws weer slapen. Het apparaat van de spelleider
+// houdt het langer vol, want daar komt de muziek uit en vaak raakt niemand het aan.
+const idleMs = () => (state?.isHost ? 60 : 15) * 60e3;
 
 let wakeLock = null;
 let wakeAsked = false;
@@ -112,7 +115,7 @@ async function syncWake() {
 function stirred() {
   idle = false;
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { idle = true; syncWake(); }, IDLE_MS);
+  idleTimer = setTimeout(() => { idle = true; syncWake(); }, idleMs());
   syncWake();
 }
 document.addEventListener('click', stirred, true);
@@ -134,11 +137,53 @@ function syncAudio() {
   }
 }
 
-/** Direct in de tik afspelen, anders houdt iOS het geluid tegen. */
+// Browsers spelen pas geluid af na een tik op dit apparaat. De spelers starten het nummer op hun eigen
+// telefoon, dus de eerste tik van de spelleider (uiterlijk "Start het spel") speelt een stil stukje op
+// hetzelfde audio-element. Daarna mag dat element ook zonder tik spelen.
+const SILENCE = `data:audio/wav;base64,${btoa(`RIFF\xf4\x07\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\xd0\x07\0\0${'\x80'.repeat(2000)}`)}`;
+let soundOk = false;
+let heardPlays = null;
+
+function setSound(ok) {
+  if (soundOk === ok) return;
+  soundOk = ok;
+  render();
+}
+
+function playNow() {
+  // Alleen NotAllowedError betekent dat de browser een tik wil. Afgebroken (er kwam al een ander fragment) mag gewoon.
+  return audio.play().then(() => setSound(true), (e) => setSound(e.name !== 'NotAllowedError'));
+}
+
 function playAudio() {
   audio.currentTime = 0;
-  audio.play().catch(() => toast('Het geluid start niet. Tik op "Opnieuw horen".'));
+  playNow();
 }
+
+function unlockSound() {
+  if (['playing', 'challenge', 'reveal'].includes(state.phase) && loadedAudio) { playAudio(); return; }
+  loadedAudio = SILENCE;
+  audio.src = SILENCE;
+  playNow().then(() => { if (loadedAudio === SILENCE) { loadedAudio = ''; syncAudio(); } });
+}
+document.addEventListener('click', () => { if (state?.isHost && !soundOk && !loadedAudio) unlockSound(); }, true);
+
+/** Een speler startte of herhaalde het nummer. Na herladen begint er niet vanzelf iets te spelen. */
+function followPlays() {
+  if (!state.isHost) return;
+  const again = heardPlays !== null && state.playCount > heardPlays;
+  heardPlays = Math.max(heardPlays ?? 0, state.playCount);
+  if (again && loadedAudio && ['playing', 'challenge', 'reveal'].includes(state.phase)) playAudio();
+}
+
+async function startSong() {
+  if (!state.isHost) { act('play'); return; }
+  heardPlays = state.playCount + 1; // speelt hier al, dus straks niet nog eens
+  playAudio();
+  if (!await act('play')) heardPlays = state.playCount;
+}
+
+const replaySong = () => (state.isHost ? playAudio() : act('replay'));
 
 // ---------- schermen ----------
 
@@ -310,7 +355,8 @@ function lobby() {
     h('div', { className: 'row' }, h('h1', { className: 'grow' }, 'Shitster'), h('span', { className: 'code', style: 'font-size:26px' }, state.code)),
     state.isHost ? h('div', { className: 'panel stack', style: 'justify-items:center;text-align:center' }, qr(state.joinUrl),
       h('p', { className: 'soft small', style: 'overflow-wrap:anywhere' }, `Scan om mee te doen, of ga naar ${state.joinUrl}`)) : null,
-    canJoin ? h('div', { className: 'tight' }, h('b', {}, state.isHost ? 'Speel je zelf ook mee?' : 'Doe mee'), joinForm('Meedoen')) : null,
+    canJoin ? h('div', { className: 'tight' }, h('b', {}, state.isHost ? 'Speel je zelf ook mee?' : 'Doe mee'), joinForm('Meedoen'),
+      state.isHost ? h('p', { className: 'soft small' }, 'Doe je niet mee? Dan wordt dit na de start het overzichtsscherm. De muziek komt altijd uit dit apparaat.') : null) : null,
     h('div', { className: 'tight' }, h('b', {}, state.players.length ? 'Wie doen er mee' : 'Nog niemand doet mee'),
       h('div', { className: 'who' }, state.players.map((p) => h('div', { className: `chip ${p.online ? '' : 'away'}` }, p.name, p.id === state.me ? ' (jij)' : '',
         state.isHost ? h('button', { className: 'plain', style: 'min-height:32px;padding:0 4px', 'aria-label': `${p.name} verwijderen`, onclick: () => act('remove', { player: p.id }) }, '×') : null)))),
@@ -384,7 +430,7 @@ function stage() {
       s.cover ? h('img', { src: s.cover, alt: '' }) : null,
       h('div', { className: 'year' }, String(s.year)), h('h2', {}, s.title), h('p', { className: 'soft' }, s.artist),
       h('h2', { className: r.winner ? 'good' : 'bad' }, verdict),
-      s.link ? h('a', { href: s.link, target: '_blank', rel: 'noopener', className: 'soft small' }, 'Beluister op Deezer') : null);
+      s.link && !(state.isHost && !me) ? h('a', { href: s.link, target: '_blank', rel: 'noopener', className: 'soft small' }, 'Beluister op Deezer') : null);
   }
   const text = {
     ready: mine ? 'Jij bent aan de beurt' : `${name} is aan de beurt`,
@@ -393,7 +439,57 @@ function stage() {
   }[phase];
   return h('div', { className: 'stage' }, h('div', { className: `disc ${phase === 'ready' ? '' : 'spin'}` }), h('h2', {}, text),
     h('div', { id: 'clock', className: 'clock' }),
-    phase === 'ready' && !state.isHost ? h('p', { className: 'soft' }, 'De spelleider start het nummer.') : null);
+    phase === 'ready' ? h('p', { className: 'soft' }, !state.hostOnline ? 'Het apparaat met de muziek is niet verbonden.' : mine ? 'Start het nummer als iedereen klaar is.' : `${name} start het nummer.`) : null);
+}
+
+function nextLabel() {
+  if (state.winner) return 'Naar de uitslag';
+  if (state.players.length < 2) return 'Volgend nummer';
+  const i = state.players.findIndex((p) => p.id === state.active);
+  return `Beurt naar ${state.players[(i + 1) % state.players.length].name}`;
+}
+
+/** Na herladen, of als de browser het geluid tegenhoudt. */
+function soundBanner() {
+  if (!state.isHost || soundOk) return null;
+  return h('button', { className: 'main wide sound', onclick: unlockSound }, 'Tik hier om het geluid aan te zetten');
+}
+
+// ---------- overzicht (spelleider die niet meespeelt) ----------
+
+let toolsOpen = false;
+
+function bigScores() {
+  return h('div', { className: `scores ${state.players.length > 4 ? 'many' : ''}` }, state.players.map((p) => h('div', { className: `score ${state.phase !== 'finished' && p.id === state.active ? 'active' : ''} ${p.online ? '' : 'away'}` },
+    h('div', { className: 'row' }, h('b', { className: 'grow' }, p.name), coins(p.tokens), h('b', {}, `${p.cards.length} van ${state.target}`)),
+    h('div', { className: 'track' }, h('div', { style: `width:${Math.min(100, (100 * p.cards.length) / state.target)}%` })))));
+}
+
+function wideTimeline() {
+  const { phase, result } = state;
+  const p = playerById(phase === 'reveal' ? result.winner ?? state.active : state.active);
+  const live = ['playing', 'challenge'].includes(phase);
+  const mark = (i) => {
+    if (!live) return null;
+    if (state.selected === i) return h('div', { className: 'mark' }, h('b', {}, '?'), h('span', {}, p.name));
+    const bet = state.challenges.find((c) => c.slot === i);
+    return bet ? h('div', { className: 'mark bet' }, h('b', {}, '●'), h('span', {}, playerById(bet.player)?.name ?? '?')) : null;
+  };
+  const fresh = phase === 'reveal' && result.winner ? state.song : null;
+  const items = [mark(0)];
+  p.cards.forEach((c, i) => items.push(card(c, fresh && c.title === fresh.title && c.artist === fresh.artist ? 'new' : ''), mark(i + 1)));
+  return h('div', { className: 'tight' }, h('h2', {}, `Tijdlijn van ${p.name}`), h('div', { className: 'across' }, items));
+}
+
+function overview() {
+  const tools = toolsOpen ? controls() : null;
+  return h('div', { className: 'overview' },
+    soundBanner(),
+    h('div', { className: 'halves' }, stage(), bigScores()),
+    wideTimeline(),
+    h('div', { className: 'bar' }, h('div', {},
+      ...(tools ? tools.firstChild.children : []),
+      h('button', { className: 'plain', onclick: () => { toolsOpen = !toolsOpen; render(); } }, toolsOpen ? 'Bediening verbergen' : 'Bediening'))));
 }
 
 function controls() {
@@ -402,7 +498,8 @@ function controls() {
   const self = playerById(me);
   const rows = [];
   const btn = (text, fn, props = {}) => h('button', { onclick: fn, ...props }, text);
-  if (isHost && phase === 'ready') rows.push(btn(state.audioUrl ? 'Start het nummer' : 'Nummer klaarzetten…', () => { playAudio(); act('play'); }, { className: 'main wide', disabled: !state.audioUrl }));
+  const lead = mine || (isHost && !me); // wie de grote knop krijgt; een meespelende spelleider houdt een kleine als reserve
+  if (lead && phase === 'ready') rows.push(btn(state.audioReady ? 'Start het nummer' : 'Nummer klaarzetten…', startSong, { className: 'main wide', disabled: !state.audioReady }));
   if (mine && phase === 'playing') {
     rows.push(btn('Bevestig deze plek', () => act('confirm'), { className: 'main wide', disabled: state.selected === null }));
     rows.push(h('p', { className: 'soft small', style: 'text-align:center' }, 'Weet je artiest en titel? Zeg het nu hardop.'));
@@ -411,15 +508,17 @@ function controls() {
   if (phase === 'reveal') {
     if (!state.awarded && (isHost || (me && !mine))) rows.push(btn(`Artiest en titel goed: munt voor ${playerById(active).name}`, () => act('award'), { className: 'wide' }));
     if (state.awarded) rows.push(h('p', { className: 'soft small', style: 'text-align:center' }, `${playerById(active).name} kreeg een munt voor artiest en titel.`));
-    if (isHost) rows.push(btn(state.winner ? 'Naar de uitslag' : 'Volgende beurt', () => { audio.pause(); act('next'); }, { className: 'main wide' }));
+    if (lead) rows.push(btn(nextLabel(), () => act('next'), { className: 'main wide' }));
   }
   if (self && self.tokens >= 3 && !state.winner && (phase === 'ready' || phase === 'reveal' || !mine) && phase !== 'waiting') {
     rows.push(btn('Koop een kaart (3 munten)', async () => { const c = await act('buy'); if (c) toast(`Gekocht: ${c.title} van ${c.artist} (${c.year})`); }, { className: 'wide' }));
   }
   const extra = [];
   if (mine && phase === 'playing' && self.tokens > 0) extra.push(btn('Ander nummer (1 munt)', () => act('skip')));
+  if ((mine || isHost) && ['playing', 'challenge', 'reveal'].includes(phase)) extra.push(btn('Opnieuw horen', replaySong));
   if (isHost) {
-    if (['playing', 'challenge', 'reveal'].includes(phase)) extra.push(btn('Opnieuw horen', playAudio));
+    if (!lead && phase === 'ready') extra.push(btn(`Start voor ${playerById(active).name}`, startSong, { disabled: !state.audioReady }));
+    if (!lead && phase === 'reveal') extra.push(btn(nextLabel(), () => act('next')));
     if (phase === 'challenge') extra.push(btn('Onthul nu', () => act('reveal')));
     if (['ready', 'playing'].includes(phase) && players.length > 1 && !mine) extra.push(btn('Beurt overslaan', () => act('skipTurn')));
   }
@@ -433,7 +532,7 @@ function finished() {
   return h('div', { className: 'stack' },
     h('div', { className: 'stage' }, h('div', { className: 'disc spin' }), h('h1', {}, w ? `${w.name} wint!` : 'Gelijkspel!'),
       state.outOfSongs ? h('p', { className: 'soft' }, 'De nummers zijn op. De meeste kaarten wint.') : null),
-    order.map((p) => h('details', { className: 'panel', open: p.id === (state.me ?? state.winner) }, h('summary', {}, `${p.name}: ${p.cards.length} kaarten`), h('div', { className: 'line' }, p.cards.map((c) => card(c))))),
+    state.isHost && !state.me ? bigScores() : order.map((p) => h('details', { className: 'panel', open: p.id === (state.me ?? state.winner) }, h('summary', {}, `${p.name}: ${p.cards.length} kaarten`), h('div', { className: 'line' }, p.cards.map((c) => card(c))))),
     state.isHost ? h('div', { className: 'bar' }, h('div', {},
       h('div', { className: 'row' }, h('button', { onclick: chooseList }, 'Andere playlist'), h('button', { className: 'main', onclick: () => act('rematch') }, 'Nog een keer')),
       h('button', { className: 'plain wide', onclick: () => { location.href = '/'; } }, 'Nieuw spel met andere spelers'))) : null);
@@ -444,6 +543,7 @@ function render() {
   if (!code) { app.replaceChildren(home()); return; }
   if (!state) { app.replaceChildren(h('p', { className: 'soft' }, 'Verbinden…')); return; }
   if (choosing && state.isHost && ['lobby', 'finished'].includes(state.phase)) {
+    app.classList.remove('wide');
     if (!document.getElementById('list')) app.replaceChildren(home(true)); // staat het er al, dan blijft de invoer staan
     return;
   }
@@ -459,8 +559,10 @@ function render() {
   let content;
   if (state.phase === 'lobby') content = lobby();
   else if (state.phase === 'finished') content = finished();
-  else content = h('div', { className: 'stack' }, scoreboard(), stage(), timeline(), controls());
+  else if (state.isHost && !state.me) content = overview();
+  else content = h('div', { className: 'stack' }, soundBanner(), scoreboard(), stage(), timeline(), controls());
   if (content.querySelector('.bar')) content.classList.add('has-bar');
+  app.classList.toggle('wide', state.isHost && !state.me && state.phase !== 'lobby');
   app.replaceChildren(content);
   const name = document.getElementById('name');
   if (name && typed !== undefined) name.value = typed;
